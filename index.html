@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XO ARENA — Epic Tic-Tac-Toe</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --x-color: #00f0ff;
+      --o-color: #ff2d78;
+      --bg: #050510;
+      --panel: rgba(255,255,255,0.04);
+      --border: rgba(255,255,255,0.08);
+      --gold: #ffd700;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      font-family: 'Rajdhani', sans-serif;
+      color: #fff;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated starfield background ── */
+    #bg-canvas {
+      position: fixed; inset: 0; z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ── Floating orbs ── */
+    .orb {
+      position: fixed; border-radius: 50%;
+      filter: blur(80px); opacity: .35;
+      pointer-events: none; z-index: 0;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 500px; height: 500px; background: #0ff2; top: -150px; left: -150px; animation-delay: 0s; }
+    .orb-2 { width: 600px; height: 600px; background: #f2f2; bottom: -200px; right: -200px; animation-delay: -7s; }
+    .orb-3 { width: 300px; height: 300px; background: #84f2; top: 40%; left: 40%; animation-delay: -3s; }
+    @keyframes drift { to { transform: translate(60px, 40px) scale(1.1); } }
+
+    /* ── Layout ── */
+    .wrapper {
+      position: relative; z-index: 1;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: flex-start;
+      padding: 24px 16px 48px;
+      gap: 24px;
+    }
+
+    /* ── Header ── */
+    .header {
+      text-align: center;
+      animation: fadeDown .8s ease both;
+    }
+    .header h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(2rem, 6vw, 4rem);
+      font-weight: 900;
+      letter-spacing: 0.15em;
+      background: linear-gradient(135deg, var(--x-color) 0%, #a855f7 50%, var(--o-color) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-shadow: none;
+      filter: drop-shadow(0 0 24px #00f0ff88);
+    }
+    .header .tagline {
+      font-size: 1rem; letter-spacing: .3em; color: rgba(255,255,255,.4);
+      margin-top: 4px; text-transform: uppercase;
+    }
+
+    /* ── Score board ── */
+    .scoreboard {
+      display: flex; gap: 12px; align-items: center;
+      animation: fadeDown .9s ease both;
+    }
+    .score-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      border-radius: 16px;
+      padding: 14px 28px;
+      text-align: center;
+      min-width: 90px;
+      transition: box-shadow .3s;
+      position: relative; overflow: hidden;
+    }
+    .score-card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, transparent 60%, rgba(255,255,255,.06));
+      pointer-events: none;
+    }
+    .score-card.x-card { border-color: rgba(0,240,255,.3); }
+    .score-card.o-card { border-color: rgba(255,45,120,.3); }
+    .score-card.x-card.active { box-shadow: 0 0 24px rgba(0,240,255,.5), inset 0 0 16px rgba(0,240,255,.08); }
+    .score-card.o-card.active { box-shadow: 0 0 24px rgba(255,45,120,.5), inset 0 0 16px rgba(255,45,120,.08); }
+    .score-label {
+      font-family: 'Orbitron', sans-serif; font-size: .7rem; letter-spacing: .2em;
+      color: rgba(255,255,255,.5); margin-bottom: 4px;
+    }
+    .score-num {
+      font-family: 'Orbitron', sans-serif; font-size: 2rem; font-weight: 900;
+      line-height: 1;
+    }
+    .score-card.x-card .score-num { color: var(--x-color); text-shadow: 0 0 16px var(--x-color); }
+    .score-card.o-card .score-num { color: var(--o-color); text-shadow: 0 0 16px var(--o-color); }
+
+    .score-vs {
+      font-family: 'Orbitron', sans-serif; font-size: 1.1rem; font-weight: 700;
+      color: rgba(255,255,255,.2); letter-spacing: .15em;
+    }
+    .draw-card { border-color: rgba(255,215,0,.2); }
+    .draw-card .score-num { color: var(--gold); text-shadow: 0 0 12px var(--gold); }
+
+    /* ── Mode toggle ── */
+    .mode-toggle {
+      display: flex; gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 999px; padding: 6px;
+      animation: fadeDown 1s ease both;
+    }
+    .mode-btn {
+      padding: 8px 20px; border-radius: 999px; border: none;
+      cursor: pointer; font-family: 'Rajdhani', sans-serif; font-size: .9rem;
+      font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      background: transparent; color: rgba(255,255,255,.45);
+      transition: all .25s;
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, #a855f7, #7c3aed);
+      color: #fff; box-shadow: 0 0 16px rgba(168,85,247,.5);
+    }
+
+    /* ── Turn indicator ── */
+    .turn-bar {
+      display: flex; align-items: center; gap: 12px;
+      font-family: 'Orbitron', sans-serif; font-size: .85rem; letter-spacing: .15em;
+      animation: fadeDown 1.1s ease both;
+    }
+    .turn-symbol {
+      font-size: 1.6rem; font-weight: 900;
+      transition: all .3s;
+    }
+    .turn-symbol.x { color: var(--x-color); text-shadow: 0 0 16px var(--x-color); }
+    .turn-symbol.o { color: var(--o-color); text-shadow: 0 0 16px var(--o-color); }
+    .turn-text { color: rgba(255,255,255,.55); font-size: .8rem; }
+
+    /* ── Game board ── */
+    .board-wrapper {
+      position: relative;
+      animation: fadeUp 1.2s ease both;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 32px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+
+    .cell {
+      width: clamp(90px, 22vw, 130px);
+      height: clamp(90px, 22vw, 130px);
+      border-radius: 16px;
+      background: rgba(255,255,255,.03);
+      border: 1px solid rgba(255,255,255,.07);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(2.5rem, 8vw, 4rem);
+      font-weight: 900;
+      transition: background .2s, border-color .2s, transform .15s, box-shadow .2s;
+      position: relative; overflow: hidden;
+      user-select: none;
+    }
+    .cell::before {
+      content: ''; position: absolute; inset: 0;
+      background: radial-gradient(circle at 50% 0%, rgba(255,255,255,.06), transparent 70%);
+    }
+    .cell:hover:not(.taken) {
+      background: rgba(255,255,255,.07);
+      border-color: rgba(255,255,255,.18);
+      transform: scale(1.04);
+      box-shadow: 0 8px 32px rgba(0,0,0,.4);
+    }
+    .cell.taken { cursor: default; }
+
+    .cell.x-mark {
+      color: var(--x-color);
+      border-color: rgba(0,240,255,.25);
+      text-shadow: 0 0 24px var(--x-color), 0 0 48px rgba(0,240,255,.4);
+      box-shadow: inset 0 0 20px rgba(0,240,255,.08), 0 0 20px rgba(0,240,255,.1);
+      animation: popIn .3s cubic-bezier(.34,1.56,.64,1) both;
+    }
+    .cell.o-mark {
+      color: var(--o-color);
+      border-color: rgba(255,45,120,.25);
+      text-shadow: 0 0 24px var(--o-color), 0 0 48px rgba(255,45,120,.4);
+      box-shadow: inset 0 0 20px rgba(255,45,120,.08), 0 0 20px rgba(255,45,120,.1);
+      animation: popIn .3s cubic-bezier(.34,1.56,.64,1) both;
+    }
+
+    .cell.win-cell {
+      animation: winPulse 1s ease infinite alternate;
+    }
+    .cell.x-mark.win-cell {
+      background: rgba(0,240,255,.12);
+      border-color: var(--x-color);
+      box-shadow: 0 0 32px rgba(0,240,255,.5), inset 0 0 24px rgba(0,240,255,.15);
+    }
+    .cell.o-mark.win-cell {
+      background: rgba(255,45,120,.12);
+      border-color: var(--o-color);
+      box-shadow: 0 0 32px rgba(255,45,120,.5), inset 0 0 24px rgba(255,45,120,.15);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    @keyframes winPulse {
+      from { transform: scale(1); }
+      to   { transform: scale(1.06); }
+    }
+
+    /* ── Win line overlay ── */
+    .win-line-canvas {
+      position: absolute; inset: 0; pointer-events: none;
+      border-radius: 24px; z-index: 2;
+    }
+
+    /* ── Result overlay ── */
+    .result-overlay {
+      position: absolute; inset: 0; z-index: 10;
+      border-radius: 24px;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 12px;
+      backdrop-filter: blur(12px);
+      opacity: 0; pointer-events: none;
+      transition: opacity .4s;
+    }
+    .result-overlay.show { opacity: 1; pointer-events: all; }
+    .result-overlay.x-win  { background: radial-gradient(circle, rgba(0,240,255,.18), rgba(5,5,16,.85)); }
+    .result-overlay.o-win  { background: radial-gradient(circle, rgba(255,45,120,.18), rgba(5,5,16,.85)); }
+    .result-overlay.draw   { background: radial-gradient(circle, rgba(255,215,0,.12), rgba(5,5,16,.85)); }
+
+    .result-emoji { font-size: 3rem; animation: bounce 1s ease infinite alternate; }
+    .result-title {
+      font-family: 'Orbitron', sans-serif; font-size: clamp(1.4rem, 5vw, 2.4rem);
+      font-weight: 900; letter-spacing: .1em; text-align: center;
+    }
+    .result-overlay.x-win .result-title  { color: var(--x-color); text-shadow: 0 0 24px var(--x-color); }
+    .result-overlay.o-win .result-title  { color: var(--o-color); text-shadow: 0 0 24px var(--o-color); }
+    .result-overlay.draw  .result-title  { color: var(--gold);    text-shadow: 0 0 24px var(--gold); }
+    .result-sub { font-size: .95rem; color: rgba(255,255,255,.55); letter-spacing: .15em; text-transform: uppercase; }
+    @keyframes bounce { to { transform: translateY(-8px); } }
+
+    /* ── Buttons ── */
+    .btn {
+      padding: 12px 32px; border-radius: 999px; border: none;
+      cursor: pointer; font-family: 'Rajdhani', sans-serif;
+      font-size: 1rem; font-weight: 700; letter-spacing: .12em;
+      text-transform: uppercase; transition: all .2s;
+      position: relative; overflow: hidden;
+    }
+    .btn::after {
+      content: ''; position: absolute; inset: 0;
+      background: rgba(255,255,255,.12);
+      opacity: 0; transition: opacity .2s;
+    }
+    .btn:hover::after { opacity: 1; }
+    .btn:active { transform: scale(.96); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #a855f7, #7c3aed);
+      color: #fff; box-shadow: 0 4px 24px rgba(168,85,247,.4);
+    }
+    .btn-danger {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #fff; box-shadow: 0 4px 20px rgba(239,68,68,.35);
+    }
+    .btn-ghost {
+      background: var(--panel); border: 1px solid var(--border); color: rgba(255,255,255,.7);
+    }
+
+    /* ── Action row ── */
+    .actions {
+      display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+      animation: fadeUp 1.4s ease both;
+    }
+
+    /* ── History ── */
+    .history {
+      width: 100%; max-width: 440px;
+      animation: fadeUp 1.5s ease both;
+    }
+    .history h3 {
+      font-family: 'Orbitron', sans-serif; font-size: .75rem; letter-spacing: .25em;
+      color: rgba(255,255,255,.3); text-transform: uppercase; margin-bottom: 8px;
+      text-align: center;
+    }
+    .history-list {
+      display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+      max-height: 80px; overflow-y: auto;
+    }
+    .history-item {
+      padding: 4px 12px; border-radius: 999px; font-size: .8rem; font-weight: 700;
+      letter-spacing: .1em;
+    }
+    .history-item.x-win  { background: rgba(0,240,255,.12); color: var(--x-color); border: 1px solid rgba(0,240,255,.2); }
+    .history-item.o-win  { background: rgba(255,45,120,.12); color: var(--o-color); border: 1px solid rgba(255,45,120,.2); }
+    .history-item.draw   { background: rgba(255,215,0,.1);   color: var(--gold);    border: 1px solid rgba(255,215,0,.2); }
+
+    /* ── Particles canvas ── */
+    #particle-canvas {
+      position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    }
+
+    /* ── AI thinking ── */
+    .ai-thinking {
+      position: absolute; bottom: -36px; left: 50%; transform: translateX(-50%);
+      font-size: .8rem; color: var(--o-color); letter-spacing: .15em;
+      display: flex; align-items: center; gap: 6px; white-space: nowrap;
+      opacity: 0; transition: opacity .3s;
+    }
+    .ai-thinking.show { opacity: 1; }
+    .dot-flashing {
+      display: flex; gap: 4px;
+    }
+    .dot-flashing span {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--o-color); animation: dotFlash 1.2s ease infinite;
+    }
+    .dot-flashing span:nth-child(2) { animation-delay: .2s; }
+    .dot-flashing span:nth-child(3) { animation-delay: .4s; }
+    @keyframes dotFlash { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+
+    /* ── Global animations ── */
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Confetti canvas ── */
+    #confetti-canvas {
+      position: fixed; inset: 0; z-index: 20; pointer-events: none;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 99px; }
+  </style>
+</head>
+<body>
+
+<!-- Background -->
+<canvas id="bg-canvas"></canvas>
+<canvas id="particle-canvas"></canvas>
+<canvas id="confetti-canvas"></canvas>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+
+<div class="wrapper">
+
+  <!-- Header -->
+  <header class="header">
+    <h1>XO ARENA</h1>
+    <p class="tagline">Tic · Tac · Toe — Next Level</p>
+  </header>
+
+  <!-- Scoreboard -->
+  <div class="scoreboard">
+    <div class="score-card x-card active" id="score-x-card">
+      <div class="score-label">PLAYER X</div>
+      <div class="score-num" id="score-x">0</div>
+    </div>
+    <span class="score-vs">VS</span>
+    <div class="score-card draw-card">
+      <div class="score-label">DRAW</div>
+      <div class="score-num" id="score-d">0</div>
+    </div>
+    <span class="score-vs">VS</span>
+    <div class="score-card o-card" id="score-o-card">
+      <div class="score-label" id="o-label">PLAYER O</div>
+      <div class="score-num" id="score-o">0</div>
+    </div>
+  </div>
+
+  <!-- Mode toggle -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-pvp" onclick="setMode('pvp')">2 Players</button>
+    <button class="mode-btn" id="btn-ai"  onclick="setMode('ai')">vs AI</button>
+  </div>
+
+  <!-- Turn indicator -->
+  <div class="turn-bar">
+    <span class="turn-symbol x" id="turn-symbol">X</span>
+    <span class="turn-text" id="turn-text">PLAYER X'S TURN</span>
+  </div>
+
+  <!-- Board -->
+  <div class="board-wrapper">
+    <div class="board" id="board">
+      <div class="cell" data-i="0"></div>
+      <div class="cell" data-i="1"></div>
+      <div class="cell" data-i="2"></div>
+      <div class="cell" data-i="3"></div>
+      <div class="cell" data-i="4"></div>
+      <div class="cell" data-i="5"></div>
+      <div class="cell" data-i="6"></div>
+      <div class="cell" data-i="7"></div>
+      <div class="cell" data-i="8"></div>
+    </div>
+    <canvas class="win-line-canvas" id="win-line"></canvas>
+
+    <!-- Result overlay -->
+    <div class="result-overlay" id="result-overlay">
+      <div class="result-emoji" id="result-emoji">🏆</div>
+      <div class="result-title" id="result-title">PLAYER X WINS!</div>
+      <div class="result-sub" id="result-sub">EPIC VICTORY</div>
+      <button class="btn btn-primary" onclick="newGame()">Play Again</button>
+    </div>
+
+    <!-- AI thinking -->
+    <div class="ai-thinking" id="ai-thinking">
+      AI THINKING <div class="dot-flashing"><span></span><span></span><span></span></div>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions">
+    <button class="btn btn-ghost" onclick="newGame()">New Game</button>
+    <button class="btn btn-danger" onclick="resetAll()">Reset Scores</button>
+  </div>
+
+  <!-- History -->
+  <div class="history">
+    <h3>Match History</h3>
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+</div>
+
+<script>
+/* ─────────── Starfield BG ─────────── */
+(function starfield() {
+  const c = document.getElementById('bg-canvas');
+  const ctx = c.getContext('2d');
+  let stars = [];
+  function resize() {
+    c.width = innerWidth; c.height = innerHeight;
+    stars = Array.from({length: 200}, () => ({
+      x: Math.random()*c.width, y: Math.random()*c.height,
+      r: Math.random()*1.4+.2, a: Math.random(), s: Math.random()*.4+.1
+    }));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  function draw() {
+    ctx.clearRect(0,0,c.width,c.height);
+    stars.forEach(s => {
+      s.a += s.s * .01;
+      const a = (Math.sin(s.a)+1)/2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(255,255,255,${a*.7})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ─────────── Particle trail ─────────── */
+(function particleTrail() {
+  const c = document.getElementById('particle-canvas');
+  const ctx = c.getContext('2d');
+  const pts = [];
+  function resize() { c.width = innerWidth; c.height = innerHeight; }
+  window.addEventListener('resize', resize); resize();
+  window.addEventListener('mousemove', e => {
+    for(let i=0;i<3;i++) pts.push({
+      x:e.clientX, y:e.clientY,
+      vx:(Math.random()-.5)*2, vy:(Math.random()-.5)*2-1,
+      life:1, r:Math.random()*3+1,
+      color: Math.random()>.5 ? '#00f0ff' : '#ff2d78'
+    });
+  });
+  function draw() {
+    ctx.clearRect(0,0,c.width,c.height);
+    for(let i=pts.length-1;i>=0;i--) {
+      const p=pts[i];
+      p.x+=p.vx; p.y+=p.vy; p.vy+=.05; p.life-=.025;
+      if(p.life<=0){pts.splice(i,1);continue;}
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2);
+      ctx.fillStyle=p.color+(Math.floor(p.life*255).toString(16).padStart(2,'0'));
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ─────────── Confetti ─────────── */
+const confC = document.getElementById('confetti-canvas');
+const confCtx = confC.getContext('2d');
+let confetti = [];
+function resize() { confC.width = innerWidth; confC.height = innerHeight; }
+window.addEventListener('resize', resize); resize();
+function launchConfetti(color) {
+  for(let i=0;i<150;i++) confetti.push({
+    x: confC.width/2, y: confC.height/2,
+    vx: (Math.random()-.5)*18, vy: Math.random()*-18-4,
+    r: Math.random()*6+3, life: 1,
+    color: [color,'#ffffff','#ffd700'][Math.floor(Math.random()*3)],
+    rot: Math.random()*360, rs: (Math.random()-.5)*10
+  });
+}
+(function drawConf(){
+  confCtx.clearRect(0,0,confC.width,confC.height);
+  for(let i=confetti.length-1;i>=0;i--) {
+    const p=confetti[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.4; p.life-=.014; p.rot+=p.rs;
+    if(p.life<=0){confetti.splice(i,1);continue;}
+    confCtx.save();
+    confCtx.globalAlpha=p.life;
+    confCtx.translate(p.x,p.y);
+    confCtx.rotate(p.rot*Math.PI/180);
+    confCtx.fillStyle=p.color;
+    confCtx.fillRect(-p.r/2,-p.r/2,p.r,p.r*2);
+    confCtx.restore();
+  }
+  requestAnimationFrame(drawConf);
+})();
+
+/* ─────────── Game Logic ─────────── */
+const WIN = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let board, current, over, mode = 'pvp';
+let scores = {X:0, O:0, D:0};
+let history = [];
+
+function init() {
+  board = Array(9).fill('');
+  current = 'X'; over = false;
+  document.querySelectorAll('.cell').forEach(c => {
+    c.textContent=''; c.className='cell';
+  });
+  clearWinLine();
+  hideResult();
+  updateTurnUI();
+  document.getElementById('ai-thinking').classList.remove('show');
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-pvp').classList.toggle('active', m==='pvp');
+  document.getElementById('btn-ai').classList.toggle('active',  m==='ai');
+  document.getElementById('o-label').textContent = m==='ai' ? 'AI O' : 'PLAYER O';
+  init();
+}
+
+function newGame() { init(); }
+
+function resetAll() {
+  scores={X:0,O:0,D:0}; history=[];
+  updateScores(); renderHistory(); init();
+}
+
+function updateScores() {
+  document.getElementById('score-x').textContent = scores.X;
+  document.getElementById('score-o').textContent = scores.O;
+  document.getElementById('score-d').textContent = scores.D;
+}
+
+function updateTurnUI() {
+  const sym = document.getElementById('turn-symbol');
+  const txt = document.getElementById('turn-text');
+  sym.textContent = current;
+  sym.className = 'turn-symbol ' + current.toLowerCase();
+  const label = mode==='ai' && current==='O' ? 'AI O\'S TURN' :
+                current==='X' ? 'PLAYER X\'S TURN' : 'PLAYER O\'S TURN';
+  txt.textContent = label;
+  document.getElementById('score-x-card').classList.toggle('active', current==='X');
+  document.getElementById('score-o-card').classList.toggle('active', current==='O');
+}
+
+document.querySelectorAll('.cell').forEach(cell => {
+  cell.addEventListener('click', () => handleClick(+cell.dataset.i));
+});
+
+function handleClick(i) {
+  if(over || board[i]) return;
+  if(mode==='ai' && current==='O') return;
+  playCell(i);
+  if(!over && mode==='ai' && current==='O') {
+    setTimeout(aiMove, 500);
+    document.getElementById('ai-thinking').classList.add('show');
+  }
+}
+
+function playCell(i) {
+  board[i] = current;
+  const cell = document.querySelector(`[data-i="${i}"]`);
+  cell.textContent = current;
+  cell.classList.add('taken', current.toLowerCase()+'-mark');
+  ripple(cell);
+  const combo = checkWin();
+  if(combo) {
+    over = true;
+    scores[current]++;
+    history.unshift(current==='X'?'x-win':'o-win');
+    updateScores(); renderHistory();
+    highlightWin(combo);
+    drawWinLine(combo);
+    setTimeout(()=>showResult(current==='X'?'x-win':'o-win'), 600);
+    launchConfetti(current==='X'?'#00f0ff':'#ff2d78');
+    return;
+  }
+  if(board.every(v=>v)) {
+    over = true;
+    scores.D++;
+    history.unshift('draw');
+    updateScores(); renderHistory();
+    setTimeout(()=>showResult('draw'), 300);
+    return;
+  }
+  current = current==='X'?'O':'X';
+  updateTurnUI();
+}
+
+function checkWin() {
+  return WIN.find(c=>board[c[0]]&&board[c[0]]===board[c[1]]&&board[c[1]]===board[c[2]]) || null;
+}
+
+function highlightWin(combo) {
+  combo.forEach(i => document.querySelector(`[data-i="${i}"]`).classList.add('win-cell'));
+}
+
+/* AI — minimax */
+function aiMove() {
+  document.getElementById('ai-thinking').classList.remove('show');
+  let best = -Infinity, move = -1;
+  for(let i=0;i<9;i++) {
+    if(!board[i]) {
+      board[i]='O';
+      const s = minimax(board,'X',0);
+      board[i]='';
+      if(s>best){best=s;move=i;}
+    }
+  }
+  if(move!==-1) playCell(move);
+}
+
+function minimax(b,turn,d) {
+  const w=WIN.find(c=>b[c[0]]&&b[c[0]]===b[c[1]]&&b[c[1]]===b[c[2]]);
+  if(w) return b[w[0]]==='O'?10-d:d-10;
+  if(b.every(v=>v)) return 0;
+  const scores2=[];
+  for(let i=0;i<9;i++) {
+    if(!b[i]){
+      b[i]=turn;
+      scores2.push(minimax(b,turn==='O'?'X':'O',d+1));
+      b[i]='';
+    }
+  }
+  return turn==='O'?Math.max(...scores2):Math.min(...scores2);
+}
+
+/* Ripple effect */
+function ripple(cell) {
+  const el = document.createElement('div');
+  el.style.cssText=`position:absolute;width:8px;height:8px;border-radius:50%;
+    background:currentColor;opacity:.6;animation:rippleAnim .5s ease forwards;
+    pointer-events:none;left:50%;top:50%;transform:translate(-50%,-50%)`;
+  cell.appendChild(el);
+  el.addEventListener('animationend',()=>el.remove());
+}
+const rstyle=document.createElement('style');
+rstyle.textContent='@keyframes rippleAnim{to{width:200px;height:200px;opacity:0}}';
+document.head.appendChild(rstyle);
+
+/* Win line on canvas */
+function drawWinLine(combo) {
+  const cv = document.getElementById('win-line');
+  const board_el = document.getElementById('board');
+  cv.width = board_el.offsetWidth; cv.height = board_el.offsetHeight;
+  const ctx = cv.getContext('2d');
+  const cells = document.querySelectorAll('.cell');
+  function center(i) {
+    const r=cells[i].getBoundingClientRect(), br=board_el.getBoundingClientRect();
+    return [r.left-br.left+r.width/2, r.top-br.top+r.height/2];
+  }
+  const [x1,y1]=center(combo[0]), [x2,y2]=center(combo[2]);
+  const color = current==='X'?'#00f0ff':'#ff2d78';
+  ctx.strokeStyle=color;
+  ctx.lineWidth=5; ctx.lineCap='round';
+  ctx.shadowColor=color; ctx.shadowBlur=20;
+  let prog=0;
+  function animate() {
+    ctx.clearRect(0,0,cv.width,cv.height);
+    prog=Math.min(prog+.07,1);
+    ctx.beginPath();
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x1+(x2-x1)*prog, y1+(y2-y1)*prog);
+    ctx.stroke();
+    if(prog<1) requestAnimationFrame(animate);
+  }
+  animate();
+}
+function clearWinLine() {
+  const cv=document.getElementById('win-line');
+  cv.getContext('2d').clearRect(0,0,cv.width,cv.height);
+}
+
+/* Result overlay */
+function showResult(type) {
+  const ov=document.getElementById('result-overlay');
+  const title=document.getElementById('result-title');
+  const emoji=document.getElementById('result-emoji');
+  const sub=document.getElementById('result-sub');
+  ov.className='result-overlay show '+type;
+  if(type==='x-win'){
+    emoji.textContent='🏆'; title.textContent='PLAYER X WINS!'; sub.textContent='EPIC VICTORY';
+  } else if(type==='o-win'){
+    emoji.textContent='🤖';
+    title.textContent= mode==='ai'?'AI WINS!':'PLAYER O WINS!';
+    sub.textContent='INCREDIBLE PLAY';
+  } else {
+    emoji.textContent='🤝'; title.textContent="IT'S A DRAW!"; sub.textContent='WELL MATCHED';
+  }
+}
+function hideResult() {
+  document.getElementById('result-overlay').className='result-overlay';
+}
+
+/* History */
+function renderHistory() {
+  const el=document.getElementById('history-list');
+  el.innerHTML=history.slice(0,20).map((h,i)=>`
+    <span class="history-item ${h}">${h==='x-win'?'X WIN':h==='o-win'?'O WIN':'DRAW'} #${history.length-i}</span>
+  `).join('');
+}
+
+/* Boot */
+init();
+</script>
+</body>
+</html>
